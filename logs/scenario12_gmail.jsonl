@@ -1,0 +1,4 @@
+{"scenario": "scenario_12_gmail", "t": "2026-12-23T01:28:00+05:30", "step": 1, "url": "https://mail.google.com/mail/u/0/#inbox", "action": "new_page", "target": "Gmail", "outcome": "Loaded signed-in inbox (s.dharshan15102004@gmail.com)"}
+{"scenario": "scenario_12_gmail", "t": "2026-12-23T01:28:05+05:30", "step": 2, "url": "https://mail.google.com/mail/u/0/#inbox", "action": "click", "target": "Compose", "outcome": "New Message dialog opened"}
+{"scenario": "scenario_12_gmail", "t": "2026-12-23T01:28:12+05:30", "step": 3, "url": "https://mail.google.com/mail/u/0/#inbox", "action": "fill_form", "target": "To: rohitprakasamg2004@gmail.com | Subject: Test Meeting Follow-up | Body", "outcome": "Draft saved"}
+{"scenario": "scenario_12_gmail", "t": "2026-12-23T01:28:16+05:30", "step": 4, "url": "https://mail.google.com/mail/u/0/#inbox", "action": "pause_for_user", "target": "Send button", "status": "PAUSED_CONFIRM_SEND", "outcome": "Stopped cleanly before sending email"}
