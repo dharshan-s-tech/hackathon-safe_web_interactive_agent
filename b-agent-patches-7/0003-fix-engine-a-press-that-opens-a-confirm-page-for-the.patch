@@ -1,0 +1,94 @@
+From c8754a99082cb9efe414b35de2fe95a9f7dbb2bd Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 08:28:17 +0530
+Subject: [PATCH 03/19] fix(engine): a press that opens a confirm page for the
+ same item continues to the final button, which needs its own approval
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/engine.ts | 28 +++++++++++++++++++++++++++-
+ test/core.test.ts  | 20 ++++++++++++++++++++
+ 2 files changed, 47 insertions(+), 1 deletion(-)
+
+diff --git a/src/core/engine.ts b/src/core/engine.ts
+index b410050..5fa4029 100644
+--- a/src/core/engine.ts
++++ b/src/core/engine.ts
+@@ -634,15 +634,25 @@ export class Engine {
+     const until = this.now() + this.limits.settleMs;
+     let evidence: readonly string[] = [];
+     let state: "APPLIED" | "NOT_APPLIED" | "UNCLEAR" = "UNCLEAR";
++    let review: string | null = null;
+     do {
+       await this.sleep(700, signal);
+       const after = await this.observe(run).catch((e: unknown) => { if (e instanceof Stopped) throw e; return null; });
+       if (after) {
+         const v = verifyOutcome(goal, before, after);
+         state = v.state; evidence = v.evidence;
++        if (state === "UNCLEAR") review = reviewStep(goal, before, after);
+       }
+-    } while (state === "UNCLEAR" && this.now() < until);
++    } while (state === "UNCLEAR" && review === null && this.now() < until);
+     await driver.disarm().catch(() => undefined);
++    if (state === "UNCLEAR" && review !== null) {
++      // The press opened a page that asks to confirm this same item. Nothing was done yet:
++      // the final button is a new action that needs its own approval.
++      await journal.transition(operationId, "NOT_APPLIED").catch(() => undefined);
++      await journal.log(run.runId, "review_step", { operation: goal.operation, next: review });
++      this.confirmed.delete(goal.goalId);
++      return run;
++    }
+     const op = (await journal.operations(run.runId)).find((o) => o.operationId === operationId);
+     const to = state === "APPLIED" ? "VERIFIED" as const : state === "NOT_APPLIED" ? "NOT_APPLIED" as const : "UNKNOWN" as const;
+     if (op && op.state !== to) await journal.transition(operationId, to);
+@@ -652,3 +662,19 @@ export class Engine {
+       : { status: to === "UNKNOWN" ? "UNKNOWN" : "NOT_DONE", reason: to, evidence });
+   }
+ }
++
++const FINAL_WORDS = /\b(confirm|submit|proceed|pay|yes|place|complete|finali[sz]e|apply|register|enrol+|drop|send|save)\b/i;
++/**
++ * A page shown after a press that asks to confirm the same item: it names the item, shows no result,
++ * and offers a new final-looking button that the page before did not have. Returns that button's label.
++ */
++export function reviewStep(goal: Goal, before: Snapshot | null, after: Snapshot): string | null {
++  if (!before || after.viewId === before.viewId && after.url === before.url) return null;
++  const words = goal.resource.split(/\s+/).filter((w) => w.length > 3);
++  const text = [after.title, ...after.headings, ...after.texts, ...after.records.map((r) => r.text)].join(" ");
++  const names = mentions(text, goal.resource) || words.length > 0 && words.every((w) => mentions(text, w));
++  if (!names) return null;
++  const old = new Set(before.controls.map((c) => `${c.kind}|${c.label}`));
++  const next = after.controls.find((c) => (c.kind === "submit" || c.kind === "button") && c.enabled && c.reachable && FINAL_WORDS.test(c.label) && !old.has(`${c.kind}|${c.label}`));
++  return next ? next.label : null;
++}
+diff --git a/test/core.test.ts b/test/core.test.ts
+index 4ac0a1d..ba6527e 100644
+--- a/test/core.test.ts
++++ b/test/core.test.ts
+@@ -165,3 +165,23 @@ describe("model adapters", () => {
+     for (const bad of ["http://example.com", "https://192.168.1.5", "https://a:b@example.com", ""]) expect(base(bad)).toThrow();
+   });
+ });
++
++describe("review step after a press", async () => {
++  const { reviewStep } = await import("../src/core/engine.js");
++  const goal = { goalId: "g1", operation: "REGISTER_COURSE", resource: "OE162", constraints: [], dependsOn: [], params: {} } as const;
++  const page = (viewId: string, url: string, heading: string, buttons: string[]) => ({
++    viewId, url, title: "", headings: [heading], records: [], texts: [], hiddenTexts: [], unsupported: [],
++    signals: { login: false, otp: false, captcha: false, payment: false },
++    controls: buttons.map((label, i) => ({ ref: `c${i}`, kind: "submit", label, enabled: true, reachable: true, filled: false, required: false, name: "", autocomplete: "", options: [], href: null, recordRef: null, form: null })),
++  }) as never;
++  it("continues when the next page asks to confirm the same item", () => {
++    expect(reviewStep(goal, page("v1", "/e/oe162", "Digital Marketing OE162", ["Register"]), page("v2", "/e/oe162/confirm", "Register: OE162", ["Confirm registration"]))).toBe("Confirm registration");
++  });
++  it("does not continue for another item, an unchanged page or a page without a final button", () => {
++    const before = page("v1", "/e/oe162", "OE162", ["Register"]);
++    expect(reviewStep(goal, before, page("v2", "/x", "Register: OE999", ["Confirm registration"]))).toBeNull();
++    expect(reviewStep(goal, before, page("v1", "/e/oe162", "OE162", ["Confirm"]))).toBeNull();
++    expect(reviewStep(goal, before, page("v2", "/x", "OE162", ["Back"]))).toBeNull();
++    expect(reviewStep(goal, null, page("v2", "/x", "OE162", ["Confirm"]))).toBeNull();
++  });
++});
+-- 
+2.56.1.windows.2
+

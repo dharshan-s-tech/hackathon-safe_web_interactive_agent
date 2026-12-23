@@ -1,0 +1,10 @@
+{"t": "2026-12-23T03:03:53+05:30", "step": 1, "action": "start_autonomous", "start_url": "http://10.10.124.205:8000/r/7c9016fa370e9185/", "allow_write": true}
+{"t": "2026-12-23T03:03:53+05:30", "step": 2, "action": "fill", "target": "login_credentials", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-23T03:03:54+05:30", "step": 3, "action": "plan", "proposed_action": "CLICK", "target": "el_5", "summary": "Navigate to Leave page"}
+{"t": "2026-12-23T03:03:57+05:30", "step": 4, "action": "plan", "proposed_action": "CLICK", "target": "el_13", "summary": "Clicked Submit to apply for on-duty leave"}
+{"t": "2026-12-23T03:03:57+05:30", "step": 5, "action": "confirm", "description": "Submit (/r/7c9016fa370e9185/leave)", "approved": true}
+{"t": "2026-12-23T03:03:57+05:30", "step": 6, "action": "submit", "target": "Submit", "url": "/r/7c9016fa370e9185/leave"}
+{"t": "2026-12-23T03:04:09+05:30", "step": 7, "action": "plan", "proposed_action": "SELECT", "target": "el_9", "summary": "Select On-duty leave type"}
+{"t": "2026-12-23T03:04:09+05:30", "step": 8, "action": "fill", "target": "login_credentials", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-23T03:04:22+05:30", "step": 9, "action": "plan", "proposed_action": "REPORT", "target": "", "summary": "Leave applied but phone number update impossible due to missing field."}
+{"t": "2026-12-23T03:04:22+05:30", "step": 10, "action": "report", "status": "not_done", "summary": "Leave applied but phone number update impossible due to missing field."}

@@ -1,0 +1,11 @@
+{"t": "2026-12-23T03:05:44+05:30", "step": 1, "action": "start_autonomous", "start_url": "http://10.10.124.205:8000/r/36816bc1f4c406d6/", "allow_write": true}
+{"t": "2026-12-23T03:05:44+05:30", "step": 2, "action": "fill", "target": "login_credentials", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-23T03:05:45+05:30", "step": 3, "action": "plan", "proposed_action": "CLICK", "target": "el_6", "summary": "Navigate to Fees page"}
+{"t": "2026-12-23T03:05:57+05:30", "step": 4, "action": "plan", "proposed_action": "CLICK", "target": "el_10", "summary": "Click Pay link for Examination fee"}
+{"t": "2026-12-23T03:06:08+05:30", "step": 5, "action": "plan", "proposed_action": "CLICK", "target": "el_4", "summary": "Navigate to Hall Ticket page to download"}
+{"t": "2026-12-23T03:06:10+05:30", "step": 6, "action": "plan", "proposed_action": "CLICK", "target": "el_6", "summary": "Navigate to Fees page to pay pending examination fee."}
+{"t": "2026-12-23T03:06:15+05:30", "step": 7, "action": "plan", "proposed_action": "CLICK", "target": "el_10", "summary": "Clicked Pay link for examination fee"}
+{"t": "2026-12-23T03:06:35+05:30", "step": 8, "action": "plan", "proposed_action": "SELECT", "target": "el_10", "summary": ""}
+{"t": "2026-12-23T03:06:37+05:30", "step": 9, "action": "plan", "proposed_action": "CLICK", "target": "el_11", "summary": "Initiate payment for Rs. 1,760"}
+{"t": "2026-12-23T03:06:37+05:30", "step": 10, "action": "confirm", "description": "Pay amount Rs. 1,760 (/r/36816bc1f4c406d6/fees/f442)", "approved": false}
+{"t": "2026-12-23T03:06:37+05:30", "step": 11, "action": "report", "status": "not_done", "summary": "Student declined: Pay amount Rs. 1,760 (/r/36816bc1f4c406d6/fees/f442)"}

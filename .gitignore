@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+extensions/node_modules/
+extensions/.wxt/
+extensions/.output/
+b-agent/node_modules/
+

@@ -1,0 +1,7 @@
+{"t": "2026-12-23T04:14:48+05:30", "step": 1, "action": "start_session", "start_url": "http://127.0.0.1:52978/", "allow_write": false}
+{"t": "2026-12-23T04:14:49+05:30", "step": 2, "action": "plan", "proposed_action": "CLICK", "target": "el_1", "summary": "Navigating to booking page"}
+{"t": "2026-12-23T04:14:49+05:30", "step": 3, "action": "fill", "target": "passenger_email", "value": null, "reason": "Auto-filled from <EMAIL_ADDRESS_1>"}
+{"t": "2026-12-23T04:14:49+05:30", "step": 4, "action": "fill", "target": "dest_city", "value": null, "reason": "Stored in EphemeralPIIVault"}
+{"t": "2026-12-23T04:14:49+05:30", "step": 5, "action": "fill", "target": "travel_date", "value": null, "reason": "Stored in EphemeralPIIVault"}
+{"t": "2026-12-23T04:14:50+05:30", "step": 6, "action": "plan", "proposed_action": "REPORT", "target": "", "summary": "Missing destination city and travel date to complete booking."}
+{"t": "2026-12-23T04:14:50+05:30", "step": 7, "action": "report", "status": "not_done", "summary": "Missing destination city and travel date to complete booking."}

@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "PS-11 Safe Web Interactive Agent",
+  "version": "1.1.0",
+  "description": "Compact right-side AI browser sidebar governed by a local Policy Broker and Ephemeral Vault.",
+  "permissions": [
+    "sidePanel",
+    "activeTab",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:5050/*",
+    "<all_urls>"
+  ],
+  "action": {
+    "default_title": "Open Safe Web Agent Sidebar"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

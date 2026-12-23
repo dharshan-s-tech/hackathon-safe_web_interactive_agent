@@ -1,0 +1,118 @@
+From f19abe75568425d0047960e7b8ac81d3ff0572b5 Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 09:26:04 +0530
+Subject: [PATCH 08/15] fix(engine): know a confirm page by the pressed item's
+ code; resend a form once after the site asks for a missing value
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/effects.ts |  2 +-
+ src/core/engine.ts  | 21 ++++++++++++++++++++-
+ test/core.test.ts   | 18 ++++++++++++++++++
+ 3 files changed, 39 insertions(+), 2 deletions(-)
+
+diff --git a/src/core/effects.ts b/src/core/effects.ts
+index 5fe69c3..e9493db 100644
+--- a/src/core/effects.ts
++++ b/src/core/effects.ts
+@@ -152,7 +152,7 @@ const APPLIED: Readonly<Partial<Record<Operation, RegExp>>> = {
+ };
+ const SUCCESS = /\b(success(ful(ly)?)?|updated|saved|paid|has been (added|completed|processed|confirmed|recorded)|completed successfully)\b/i;
+ const FORM_DONE = /\b(submitted|received|thank you|thanks for|booked|confirmed|registration (is )?complete|successfully sent|has been sent)\b/i;
+-const FAILED = /\b(failed|error|could not|cannot|can't|unable|declined|rejected|not (submitted|saved|registered|enrolled|complete)|invalid|is required)\b/i;
++const FAILED = /\b(failed|error|could not|cannot|can't|unable|declined|rejected|not (submitted|saved|registered|enrolled|complete)|invalid|is required|are required|required field|missing|please (give|enter|provide|select|choose|fill|specify|add|correct))\b/i;
+ 
+ /** Results of the tasks that use other words than an ordinary form. */
+ const SENT: Readonly<Partial<Record<Operation, RegExp>>> = {
+diff --git a/src/core/engine.ts b/src/core/engine.ts
+index b81ba0b..8b2663f 100644
+--- a/src/core/engine.ts
++++ b/src/core/engine.ts
+@@ -133,6 +133,10 @@ export class Engine {
+   private catalogs = new Map<string, Catalog>();
+   /** Goals whose whole form the user confirmed at the start. */
+   private readonly confirmed = new Set<string>();
++  /** Goals whose form the site sent back once with an error. They are corrected and sent once more at most. */
++  private readonly resent = new Set<string>();
++  /** Fixed words for the planner after the site refused a form. The site's own text stays in the page view. */
++  private refusedNote: string | null = null;
+   private trace = new Trace();
+   private traced = "";
+ 
+@@ -323,6 +327,7 @@ export class Engine {
+       // Nothing is learned from a page that tries to instruct the agent.
+       if (!view.quarantined) this.trace.see(snap, fields, known);
+       if (feedbackView !== snap.viewId) { feedback = []; feedbackView = snap.viewId; }
++      if (this.refusedNote) { feedback.push(this.refusedNote); this.refusedNote = null; }
+       const valueRefs = [
+         ...Object.keys(this.values).filter((k) => this.value(first, k)).map((k) => `profile.${k}`),
+         ...new Set(open.flatMap((g) => Object.keys(g.params).map((k) => `goal.${k}`))),
+@@ -644,16 +649,28 @@ export class Engine {
+     let evidence: readonly string[] = [];
+     let state: "APPLIED" | "NOT_APPLIED" | "UNCLEAR" = "UNCLEAR";
+     let review: string | null = null;
++    let last: Snapshot | null = null;
+     do {
+       await this.sleep(700, signal);
+       const after = await this.observe(run).catch((e: unknown) => { if (e instanceof Stopped) throw e; return null; });
+       if (after) {
++        last = after;
+         const v = verifyOutcome(goal, before, after);
+         state = v.state; evidence = v.evidence;
+         if (state === "UNCLEAR") review = reviewStep(goal, before, after);
+       }
+     } while (state === "UNCLEAR" && review === null && this.now() < until);
+     await driver.disarm().catch(() => undefined);
++    // The site sent the form back with an error, such as "Please give a reason". Correct it and send once more.
++    const formAgain = last?.controls.some((c) => c.kind === "submit" && c.enabled && c.form !== null) ?? false;
++    if (state === "NOT_APPLIED" && SENDS_FORM.has(goal.operation) && formAgain && !this.resent.has(goal.goalId)) {
++      this.resent.add(goal.goalId);
++      await journal.transition(operationId, "NOT_APPLIED").catch(() => undefined);
++      await journal.log(run.runId, "site_refused", { operation: goal.operation, message: evidence[0]?.slice(0, 160) ?? "" });
++      this.refusedNote = "the site did not accept the form: fill every value the user gave into the matching field, then press the form's button again";
++      this.confirmed.delete(goal.goalId);
++      return run;
++    }
+     if (state === "UNCLEAR" && review !== null) {
+       // The press opened a page that asks to confirm this same item. Nothing was done yet:
+       // the final button is a new action that needs its own approval.
+@@ -681,7 +698,9 @@ export function reviewStep(goal: Goal, before: Snapshot | null, after: Snapshot)
+   if (!before || after.viewId === before.viewId && after.url === before.url) return null;
+   const words = goal.resource.split(/\s+/).filter((w) => w.length > 3);
+   const text = [after.title, ...after.headings, ...after.texts, ...after.records.map((r) => r.text)].join(" ");
+-  const names = mentions(text, goal.resource) || words.length > 0 && words.every((w) => mentions(text, w));
++  // The item the press was for: identifiers with digits in the main heading of the page it came from.
++  const ids = (before.headings[0] ?? "").split(/[^\p{L}\p{N}-]+/u).filter((w) => /\d/.test(w) && /\p{L}/u.test(w));
++  const names = mentions(text, goal.resource) || words.length > 0 && words.every((w) => mentions(text, w)) || ids.some((w) => mentions(text, w));
+   if (!names) return null;
+   const old = new Set(before.controls.map((c) => `${c.kind}|${c.label}`));
+   const next = after.controls.find((c) => (c.kind === "submit" || c.kind === "button") && c.enabled && c.reachable && FINAL_WORDS.test(c.label) && !old.has(`${c.kind}|${c.label}`));
+diff --git a/test/core.test.ts b/test/core.test.ts
+index b06c0d8..37b5310 100644
+--- a/test/core.test.ts
++++ b/test/core.test.ts
+@@ -201,3 +201,21 @@ describe("result shown by the site's record", () => {
+     expect(A.verifyOutcome(goal, page("+91 90000 11111", ""), page("+91 90000 11111", "Profile updated.")).state).toBe("UNCLEAR");
+   });
+ });
++
++describe("confirm page and refused form", async () => {
++  const { reviewStep } = await import("../src/core/engine.js");
++  const page = (viewId: string, heading: string, buttons: string[], texts: string[] = []) => ({
++    viewId, url: `/${viewId}`, title: "", headings: [heading], records: [], texts, hiddenTexts: [], unsupported: [],
++    signals: { login: false, otp: false, captcha: false, payment: false },
++    controls: buttons.map((label, i) => ({ ref: `c${i}`, kind: "submit", label, enabled: true, reachable: true, filled: false, required: false, name: "", autocomplete: "", options: [], href: null, recordRef: null, form: null })),
++  }) as never;
++  it("knows the confirm page by the code of the item the press came from, even when the goal is a description", () => {
++    const goal = { goalId: "g1", operation: "SUBMIT_FORM", resource: "Among the open electives", constraints: [], dependsOn: [], params: {} } as never;
++    expect(reviewStep(goal, page("a", "Psychology of Everyday Life · OE196", ["Sign up"]), page("b", "Sign up: OE196", ["Submit registration"]))).toBe("Submit registration");
++    expect(reviewStep(goal, page("a", "Psychology of Everyday Life · OE196", ["Sign up"]), page("b", "Sign up: OE777", ["Submit registration"]))).toBeNull();
++  });
++  it("reads 'Please give a reason' after a submit as not accepted", () => {
++    const goal = { goalId: "g1", operation: "SUBMIT_LEAVE", resource: "on-duty leave", constraints: [], dependsOn: [], params: {} } as never;
++    expect(A.verifyOutcome(goal, page("a", "Leave", ["Send"]), page("b", "Leave", ["Send"], ["Please give a reason."])).state).toBe("NOT_APPLIED");
++  });
++});
+-- 
+2.56.1.windows.2
+

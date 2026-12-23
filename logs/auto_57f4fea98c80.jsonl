@@ -1,0 +1,2 @@
+{"t": "2026-12-23T07:16:56+05:30", "step": 1, "action": "start_autonomous", "start_url": "http://10.10.124.205:8000/r/5deacfba8f8889d9/", "allow_write": false}
+{"t": "2026-12-23T07:16:56+05:30", "step": 2, "action": "fill", "target": "login_credentials", "value": null, "reason": "Local credential fill"}

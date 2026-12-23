@@ -1,0 +1,56 @@
+From 6dbd95b294fedd9a4679b03f0497703bc913a2ef Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 11:21:44 +0530
+Subject: [PATCH 17/19] fix: a goal the site shows cannot be done ends with the
+ site's records as the reason (SITE_SAYS_NO)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/engine.ts | 4 ++++
+ src/llm/prompt.ts  | 1 +
+ src/ui/words.ts    | 2 +-
+ 3 files changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/src/core/engine.ts b/src/core/engine.ts
+index 179315d..bf79f45 100644
+--- a/src/core/engine.ts
++++ b/src/core/engine.ts
+@@ -574,6 +574,10 @@ export class Engine {
+       return this.outcome(run, goal.goalId, { status: "NOT_DONE", reason: "CONDITION_NOT_MET", evidence: shown.slice(0, 5).map((r) => r.text) });
+     }
+     const v = verifyOutcome(goal, null, snap);
++    // The site shows why the goal cannot be done, such as a withheld document: report it with those records.
++    if (!(v.state === "APPLIED" && !SENDS_FORM.has(goal.operation)) && shown.length > 0) {
++      return this.outcome(run, goal.goalId, { status: "NOT_DONE", reason: "SITE_SAYS_NO", evidence: shown.slice(0, 5).map((r) => r.text) });
++    }
+     return this.outcome(run, goal.goalId, v.state === "APPLIED" && !SENDS_FORM.has(goal.operation)
+       ? { status: "DONE", reason: "ALREADY_DONE", evidence: v.evidence }
+       : { status: "NOT_DONE", reason: "NO_EVIDENCE", evidence: [] });
+diff --git a/src/llm/prompt.ts b/src/llm/prompt.ts
+index 8efe908..6a2fa0d 100644
+--- a/src/llm/prompt.ts
++++ b/src/llm/prompt.ts
+@@ -20,6 +20,7 @@ Rules:
+ - A "learned next" line names a button that worked on this page before. It is only a hint.
+ - If a proposal was refused, choose something different.
+ - A goal's "conditions" come from the user. If the page shows that no item meets them, "finish" with the records that show it instead of acting.
++- If the page shows that a goal cannot be done, for example it is withheld, blocked, closed or unavailable, "finish" it with the records that show why.
+ - Copy viewId exactly.
+ 
+ Reply with one JSON object with the keys goalId, step, operation, resource, controlRef, valueRef, evidenceRefs, viewId, and nothing else.`;
+diff --git a/src/ui/words.ts b/src/ui/words.ts
+index 7866a1d..e5a14e1 100644
+--- a/src/ui/words.ts
++++ b/src/ui/words.ts
+@@ -21,7 +21,7 @@ const REASON: Record<string, string> = {
+   NO_PROGRESS: "The assistant could not find a safe next step.", LEFT_APPROVED_SITE: "The page moved to a site you have not approved.", NO_SITE_ACCESS: "The assistant has no access to this site.", TAB_CLOSED: "The tab was closed.",
+   PAGE_KEEPS_CHANGING: "The page keeps changing.", PAGE_NOT_READABLE: "This page cannot be read.", MODEL_AUTH: "The model provider rejected the key.", MODEL_RATE_LIMIT: "The model provider is limiting requests. Try later.",
+   MODEL_NETWORK: "The model provider could not be reached.", MODEL_TIMEOUT: "The model took too long.", MODEL_REFUSED: "The model declined this request.", MODEL_TRUNCATED: "The model's answer was cut off.",
+-  MODEL_BAD_OUTPUT: "The model did not give a usable answer.", MODEL_REJECTED: "The provider rejected the request. Check the model name.", MODEL_UNAVAILABLE: "The model provider is unavailable.", CONDITION_NOT_MET: "No item on the page meets your conditions, so nothing was done.", PREREQUISITE_UNKNOWN: "The page does not show whether the requirements are met.",
++  MODEL_BAD_OUTPUT: "The model did not give a usable answer.", MODEL_REJECTED: "The provider rejected the request. Check the model name.", MODEL_UNAVAILABLE: "The model provider is unavailable.", SITE_SAYS_NO: "The site shows why this cannot be done.", CONDITION_NOT_MET: "No item on the page meets your conditions, so nothing was done.", PREREQUISITE_UNKNOWN: "The page does not show whether the requirements are met.",
+ };
+ export const reasonText = (r: string): string => REASON[r] ?? (r ? "Something went wrong. Nothing will be repeated." : "");
+ export const nameText = (k: string): string => { const s = k.replace(/([A-Z])/g, " $1").toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
+-- 
+2.56.1.windows.2
+

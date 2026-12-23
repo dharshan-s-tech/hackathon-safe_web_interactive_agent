@@ -1,0 +1,64 @@
+From 4f1f2e5a5b1b21e6a8ceeaf9dd934f249d23a3d9 Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 08:45:18 +0530
+Subject: [PATCH 05/19] fix(engine): plain success wording proves a fresh
+ result; no endless refill of a filled field
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/effects.ts | 4 +++-
+ src/core/engine.ts  | 9 +++++++++
+ 2 files changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/src/core/effects.ts b/src/core/effects.ts
+index b46f5bd..cac6686 100644
+--- a/src/core/effects.ts
++++ b/src/core/effects.ts
+@@ -150,6 +150,7 @@ const APPLIED: Readonly<Partial<Record<Operation, RegExp>>> = {
+   PAY_FEE: /\b(paid|payment (received|successful))\b/i, UPDATE_PROFILE: /\b(updated|saved)\b/i,
+   SELECT_ITEM: /\b(added|in (your )?(cart|bag|basket)|selected)\b/i,
+ };
++const SUCCESS = /\b(success(ful(ly)?)?|has been (added|completed|processed|confirmed|recorded)|completed successfully)\b/i;
+ const FORM_DONE = /\b(submitted|received|thank you|thanks for|booked|confirmed|registration (is )?complete|successfully sent|has been sent)\b/i;
+ const FAILED = /\b(failed|error|could not|cannot|can't|unable|declined|rejected|not (submitted|saved|registered|enrolled|complete)|invalid|is required)\b/i;
+ 
+@@ -199,7 +200,8 @@ export function verifyOutcome(goal: Goal, before: Snapshot | null, after: Snapsh
+   // Structured records outrank messages: a banner can claim anything.
+   const recs = after.records.filter((r) => mentions(r.text, goal.resource));
+   const dropped = goal.operation === "DROP_COURSE";
+-  const good = re ? about.filter((u) => says(u, re) || (dropped && u.parts.some((p) => /^\W*not (registered|enrolled)\W*$/i.test(p)))).map((u) => u.text) : [];
++  // Plain success wording counts for any task, but only in fresh text that names the item.
++  const good = re ? about.filter((u) => says(u, re) || (before !== null && says(u, SUCCESS)) || (dropped && u.parts.some((p) => /^\W*not (registered|enrolled)\W*$/i.test(p)))).map((u) => u.text) : [];
+   const bad = about.map((u) => u.text).filter((t) => FAILED.test(t) && !good.includes(t));
+   const stillActive = cancels && recs.some((r) => /\b(active|renews)\b/i.test(r.text) && !CANCELLED.test(r.text));
+   const recSaysNo = stillActive || recs.length > 0 && !dropped && recs.every((r) => /\b(not registered|not enrolled|unpaid|not paid)\b/i.test(r.text));
+diff --git a/src/core/engine.ts b/src/core/engine.ts
+index 5fa4029..b81ba0b 100644
+--- a/src/core/engine.ts
++++ b/src/core/engine.ts
+@@ -265,6 +265,8 @@ export class Engine {
+     let entered = false;
+     const asked = new Set<string>();
+     const refusedValue = new Set<string>();
++    /** Fields already filled with a value on a page, so the same fill is not repeated forever. */
++    const filledOnce = new Set<string>();
+     const choicesShown = new Set<string>();
+     const passed = new Set<string>();
+ 
+@@ -406,6 +408,13 @@ export class Engine {
+         continue;
+       }
+       const isField = control.kind === "text" || control.kind === "select";
++      const fillKey = `${new URL(snap.url).pathname}|${control.ref}|${proposal.valueRef ?? ""}`;
++      if (isField && control.filled && filledOnce.has(fillKey)) {
++        feedback.push(`${control.ref} is already filled; fill another empty field or press the form's button`);
++        if (feedback.length > 8) throw new Stopped("NO_PROGRESS");
++        continue;
++      }
++      if (isField) filledOnce.add(fillKey);
+       const value = this.resolve(goal, proposal.valueRef);
+       const effect = !view.quarantined && draftButton(this.d.adapters ?? [], control, snap) ? "reversible" as const : opensForm(goal, control, fields.length > 0) ? "unknown" as const : effectOf(control, goal);
+       const bind = proposal.step === "act" ? bindEvidence(goal, control, snap, run.origins, this.d.adapters) : null;
+-- 
+2.56.1.windows.2
+

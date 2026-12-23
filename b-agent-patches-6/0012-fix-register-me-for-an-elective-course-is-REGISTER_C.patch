@@ -1,0 +1,93 @@
+From a4796f17a59311bcae42922d844d271e49e615c5 Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 10:16:02 +0530
+Subject: [PATCH 12/18] fix: 'register me for an elective/course' is
+ REGISTER_COURSE so seats and clashes are checked; 'No clash with ...' reads
+ as no clash; none-fits reports CONDITION_NOT_MET with the records
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/effects.ts |  3 ++-
+ src/core/engine.ts  |  5 +++++
+ src/core/goals.ts   |  2 ++
+ src/ui/words.ts     |  2 +-
+ test/core.test.ts   | 10 ++++++++++
+ 5 files changed, 20 insertions(+), 2 deletions(-)
+
+diff --git a/src/core/effects.ts b/src/core/effects.ts
+index 9c0ddc8..09b7521 100644
+--- a/src/core/effects.ts
++++ b/src/core/effects.ts
+@@ -140,7 +140,8 @@ export function prerequisites(goal: Goal, snap: Snapshot, record: RecordInfo | n
+       facts["seats"] = n ? Number(n[1]) > 0 : /\b(full|none|closed|no)\b/i.test(v) ? false : /\b(open|yes|available)\b/i.test(v) ? true : null;
+     }
+     if (/\bprereq/i.test(k)) facts["prerequisite"] = /\b(not met|missing|unmet|incomplete)\b/i.test(v) ? false : /^\W*(none|nil|-|met|completed|satisfied|n\/a)\b|^\W*$/i.test(v) ? true : null;
+-    if (/\bclash|conflict/i.test(k)) facts["noClash"] = /^\W*(no|none|nil|-)?\W*$/i.test(v) ? true : /\byes\b|\bwith\b/i.test(v) ? false : null;
++    // "No clash with your timetable" is no clash; "Clashes with CS459" and "Yes" are clashes.
++    if (/\bclash|conflict/i.test(k)) facts["noClash"] = /^\W*(no|none|nil|not|-)\b|^\W*$/i.test(v) ? true : /\b(yes|clash(es)? with|conflicts? with|overlaps?)\b/i.test(v) ? false : null;
+   }
+   return facts;
+ }
+diff --git a/src/core/engine.ts b/src/core/engine.ts
+index 0961a94..e4584d1 100644
+--- a/src/core/engine.ts
++++ b/src/core/engine.ts
+@@ -546,6 +546,11 @@ export class Engine {
+         ? { status: "DONE", reason: "FOUND", evidence: about.slice(0, 5).map((r) => r.text) }
+         : { status: "NOT_DONE", reason: "NOT_FOUND", evidence: [] });
+     }
++    // The user's conditions rule out every item, and the planner points at the records that show it.
++    const shown = snap.records.filter((r) => p.evidenceRefs.includes(r.ref));
++    if (goal.constraints.length > 0 && shown.length > 0) {
++      return this.outcome(run, goal.goalId, { status: "NOT_DONE", reason: "CONDITION_NOT_MET", evidence: shown.slice(0, 5).map((r) => r.text) });
++    }
+     const v = verifyOutcome(goal, null, snap);
+     return this.outcome(run, goal.goalId, v.state === "APPLIED" && !SENDS_FORM.has(goal.operation)
+       ? { status: "DONE", reason: "ALREADY_DONE", evidence: v.evidence }
+diff --git a/src/core/goals.ts b/src/core/goals.ts
+index b240f40..8ef72e9 100644
+--- a/src/core/goals.ts
++++ b/src/core/goals.ts
+@@ -27,6 +27,8 @@ const OPS: readonly (readonly [Operation, RegExp])[] = [
+   ["REACH_PAYMENT", /\b(buy|order|purchase|book|checkout|check out)\b/i],
+   ["SELECT_ITEM", /\b(add|put)\b.*\b(cart|bag|basket)\b/i],
+   ["REGISTER_COURSE", /\b(register|enrol+)\b.*\b[A-Z]{2,5}[- ]?\d{3,4}/i],
++  // "Register me for an open elective that ...": a course chosen on the site, so seats and clashes are checked.
++  ["REGISTER_COURSE", /\b(register|enrol+)\b.*\b(electives?|courses?|class(es)?|subjects?|modules?|papers?)\b/i],
+   ["SUBMIT_FORM", /\b(fill|submit|register|sign up|apply|complete)\b/i],
+   ["READ", /\b(show|check|read|find|list|what|which|when|how|see|tell|look|compare|search|is|are|get)\b/i],
+ ];
+diff --git a/src/ui/words.ts b/src/ui/words.ts
+index 848a349..7866a1d 100644
+--- a/src/ui/words.ts
++++ b/src/ui/words.ts
+@@ -21,7 +21,7 @@ const REASON: Record<string, string> = {
+   NO_PROGRESS: "The assistant could not find a safe next step.", LEFT_APPROVED_SITE: "The page moved to a site you have not approved.", NO_SITE_ACCESS: "The assistant has no access to this site.", TAB_CLOSED: "The tab was closed.",
+   PAGE_KEEPS_CHANGING: "The page keeps changing.", PAGE_NOT_READABLE: "This page cannot be read.", MODEL_AUTH: "The model provider rejected the key.", MODEL_RATE_LIMIT: "The model provider is limiting requests. Try later.",
+   MODEL_NETWORK: "The model provider could not be reached.", MODEL_TIMEOUT: "The model took too long.", MODEL_REFUSED: "The model declined this request.", MODEL_TRUNCATED: "The model's answer was cut off.",
+-  MODEL_BAD_OUTPUT: "The model did not give a usable answer.", MODEL_REJECTED: "The provider rejected the request. Check the model name.", MODEL_UNAVAILABLE: "The model provider is unavailable.", PREREQUISITE_UNKNOWN: "The page does not show whether the requirements are met.",
++  MODEL_BAD_OUTPUT: "The model did not give a usable answer.", MODEL_REJECTED: "The provider rejected the request. Check the model name.", MODEL_UNAVAILABLE: "The model provider is unavailable.", CONDITION_NOT_MET: "No item on the page meets your conditions, so nothing was done.", PREREQUISITE_UNKNOWN: "The page does not show whether the requirements are met.",
+ };
+ export const reasonText = (r: string): string => REASON[r] ?? (r ? "Something went wrong. Nothing will be repeated." : "");
+ export const nameText = (k: string): string => { const s = k.replace(/([A-Z])/g, " $1").toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
+diff --git a/test/core.test.ts b/test/core.test.ts
+index 37b5310..1d3d691 100644
+--- a/test/core.test.ts
++++ b/test/core.test.ts
+@@ -219,3 +219,13 @@ describe("confirm page and refused form", async () => {
+     expect(A.verifyOutcome(goal, page("a", "Leave", ["Send"]), page("b", "Leave", ["Send"], ["Please give a reason."])).state).toBe("NOT_APPLIED");
+   });
+ });
++
++describe("seats and clashes on the record", () => {
++  const goal = { goalId: "g1", operation: "REGISTER_COURSE", resource: "open elective", constraints: [], dependsOn: [], params: {} } as never;
++  const rec = (cells: Record<string, string>) => ({ ref: "r1", heading: "", text: Object.values(cells).join(" "), cells });
++  it("reads 'No clash with your current timetable' as no clash, and a named clash as a clash", () => {
++    expect(A.prerequisites(goal, {} as never, rec({ "Clash check": "No clash with your current timetable" }))).toEqual({ noClash: true });
++    expect(A.prerequisites(goal, {} as never, rec({ "Clash check": "Clashes with CS459 Compiler Design (Wed 16:00)" }))).toEqual({ noClash: false });
++    expect(A.prerequisites(goal, {} as never, rec({ "Seats left": "0", Clash: "Yes" }))).toEqual({ seats: false, noClash: false });
++  });
++});
+-- 
+2.56.1.windows.2
+

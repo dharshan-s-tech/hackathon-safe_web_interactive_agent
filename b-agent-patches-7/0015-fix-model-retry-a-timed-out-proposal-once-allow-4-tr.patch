@@ -1,0 +1,42 @@
+From 893732baca95c84b49b30bd878551ca6085949d4 Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 10:39:30 +0530
+Subject: [PATCH 15/19] fix(model): retry a timed-out proposal once; allow 4
+ tries for unusable output
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/config.ts  | 3 ++-
+ src/llm/adapters.ts | 2 +-
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/core/config.ts b/src/core/config.ts
+index 3a39bde..45b1d45 100644
+--- a/src/core/config.ts
++++ b/src/core/config.ts
+@@ -17,7 +17,8 @@ export const DEFAULT_LIMITS: Limits = {
+   refreshesPerStep: 3,
+   modelTokens: 200_000,
+   modelTimeoutMs: 60_000,
+-  invalidOutputRetries: 2,
++  // Each retry tells the model what was wrong, and a proposal has no effect, so a few more tries are cheap.
++  invalidOutputRetries: 4,
+   approvalTtlMs: 2 * 60_000,
+   settleMs: 30_000,
+   historyMs: 30 * 24 * 60 * 60_000,
+diff --git a/src/llm/adapters.ts b/src/llm/adapters.ts
+index 7b9c912..fe6041b 100644
+--- a/src/llm/adapters.ts
++++ b/src/llm/adapters.ts
+@@ -176,7 +176,7 @@ export function createPlanner(c: ModelConfig, opt: { fetch?: FetchLike; timeoutM
+           if (e instanceof ModelError && e.code === "REJECTED" && e.status === 400 && tries < 2) { await pause(Math.min(opt.waitMs ?? 300, 300), signal); continue; }
+           // A proposal has no effect, so asking again after a short limit is safe. A long limit is reported.
+           // A busy or briefly unreachable provider usually answers a few seconds later.
+-          const busy = e instanceof ModelError && e.code === "UNAVAILABLE" && e.status === 503 && tries < 2;
++          const busy = e instanceof ModelError && (e.code === "UNAVAILABLE" && e.status === 503 && tries < 2 || e.code === "TIMEOUT" && (opt.timeoutMs ?? 60_000) >= 30_000 && tries < 1);
+           const ms = e instanceof ModelError && e.code === "RATE_LIMIT" ? e.retryAfterMs ?? opt.waitMs ?? 15_000 : busy ? Math.min(opt.waitMs ?? 4_000 * (tries + 1), 12_000) : Infinity;
+           if (ms > 65_000 || tries >= 3) throw e;
+           await pause(ms + 250, signal);
+-- 
+2.56.1.windows.2
+

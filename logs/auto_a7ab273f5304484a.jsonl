@@ -1,0 +1,4 @@
+{"t": "2026-12-23T02:59:49+05:30", "step": 1, "action": "start_autonomous", "start_url": "http://10.10.124.205:8000/r/a7ab273f5304484a/", "allow_write": true}
+{"t": "2026-12-23T02:59:49+05:30", "step": 2, "action": "fill", "target": "login_credentials", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-23T02:59:51+05:30", "step": 3, "action": "plan", "proposed_action": "REPORT", "target": "", "summary": "Unable to locate login form or enrollment controls; only navigation links available."}
+{"t": "2026-12-23T02:59:51+05:30", "step": 4, "action": "report", "status": "not_done", "summary": "Unable to locate login form or enrollment controls; only navigation links available."}

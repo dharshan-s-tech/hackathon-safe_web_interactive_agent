@@ -1,0 +1,32 @@
+From 626835a8d1edff985d82e43c77a342cf9a1354f4 Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 11:28:48 +0530
+Subject: [PATCH 18/18] fix: a goal that cannot be done quotes the page message
+ naming the item
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/engine.ts | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/core/engine.ts b/src/core/engine.ts
+index bf79f45..609899b 100644
+--- a/src/core/engine.ts
++++ b/src/core/engine.ts
+@@ -575,8 +575,11 @@ export class Engine {
+     }
+     const v = verifyOutcome(goal, null, snap);
+     // The site shows why the goal cannot be done, such as a withheld document: report it with those records.
+-    if (!(v.state === "APPLIED" && !SENDS_FORM.has(goal.operation)) && shown.length > 0) {
+-      return this.outcome(run, goal.goalId, { status: "NOT_DONE", reason: "SITE_SAYS_NO", evidence: shown.slice(0, 5).map((r) => r.text) });
++    if (!(v.state === "APPLIED" && !SENDS_FORM.has(goal.operation))) {
++      // Records the planner cited, or a page message that names the item, such as "Hall ticket withheld: ...".
++      const main = goal.resource.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3);
++      const said = shown.length > 0 ? shown.map((r) => r.text) : snap.texts.filter((t) => !snap.headings.includes(t) && main.length > 0 && main.every((w) => mentions(t, w)));
++      if (said.length > 0) return this.outcome(run, goal.goalId, { status: "NOT_DONE", reason: "SITE_SAYS_NO", evidence: said.slice(0, 5).map((t) => t.slice(0, 300)) });
+     }
+     return this.outcome(run, goal.goalId, v.state === "APPLIED" && !SENDS_FORM.has(goal.operation)
+       ? { status: "DONE", reason: "ALREADY_DONE", evidence: v.evidence }
+-- 
+2.56.1.windows.2
+

@@ -1,0 +1,58 @@
+From 548f839ea8ef4936ab64309ce5847d402b80bb9b Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 09:05:26 +0530
+Subject: [PATCH 07/15] fix(verify): the site's record showing every requested
+ value proves the change
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/effects.ts |  8 ++++++++
+ test/core.test.ts   | 16 ++++++++++++++++
+ 2 files changed, 24 insertions(+)
+
+diff --git a/src/core/effects.ts b/src/core/effects.ts
+index 164bd0a..5fe69c3 100644
+--- a/src/core/effects.ts
++++ b/src/core/effects.ts
+@@ -206,6 +206,14 @@ export function verifyOutcome(goal: Goal, before: Snapshot | null, after: Snapsh
+   const stillActive = cancels && recs.some((r) => /\b(active|renews)\b/i.test(r.text) && !CANCELLED.test(r.text));
+   const recSaysNo = stillActive || recs.length > 0 && !dropped && recs.every((r) => /\b(not registered|not enrolled|unpaid|not paid)\b/i.test(r.text));
+   if (good.length > 0 && bad.length === 0 && !recSaysNo) return { state: "APPLIED", evidence: good.slice(0, 3) };
++  // The site's own record now shows every value the user asked for, and did not show all of them before.
++  // Structured records outrank banners, so this proves a change such as a new phone number.
++  if (before !== null && good.length === 0 && bad.length === 0 && !cancels) {
++    const norm = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}@.]+/gu, "");
++    const wanted = Object.values(goal.params).map(norm).filter((v) => v.length >= 6);
++    const shows = (snap: Snapshot): boolean => wanted.length > 0 && wanted.every((v) => snap.records.some((r) => norm(r.text).includes(v)));
++    if (shows(after) && !shows(before)) return { state: "APPLIED", evidence: after.records.filter((r) => wanted.some((v) => norm(r.text).includes(v))).map((r) => r.text).slice(0, 3) };
++  }
+   // A new success message right after our own action that names the item's main words, worded differently
+   // ("Hostel fee" for "pending hostel fee"). A banner that does not name the item still proves nothing.
+   if (before !== null && good.length === 0 && bad.length === 0 && !recSaysNo && !cancels) {
+diff --git a/test/core.test.ts b/test/core.test.ts
+index ba6527e..b06c0d8 100644
+--- a/test/core.test.ts
++++ b/test/core.test.ts
+@@ -185,3 +185,19 @@ describe("review step after a press", async () => {
+     expect(reviewStep(goal, null, page("v2", "/x", "OE162", ["Confirm"]))).toBeNull();
+   });
+ });
++
++describe("result shown by the site's record", () => {
++  const goal = { goalId: "g1", operation: "UPDATE_PROFILE", resource: "phone number", constraints: [], dependsOn: [], params: { phone: "+91 61732 69797" } } as never;
++  const page = (phone: string, banner: string) => ({
++    viewId: phone, url: "/profile", title: "", headings: ["Profile"], texts: banner ? [banner] : [], hiddenTexts: [], unsupported: [], controls: [],
++    signals: { login: false, otp: false, captcha: false, payment: false },
++    records: [{ ref: "r1", heading: "", text: `Phone ${phone}`, cells: { Phone: phone } }],
++  }) as never;
++  it("counts a change the record now shows", () => {
++    expect(A.verifyOutcome(goal, page("+91 90000 11111", ""), page("+91 61732 69797", "Profile updated.")).state).toBe("APPLIED");
++  });
++  it("does not count a record that already showed it, or a banner alone", () => {
++    expect(A.verifyOutcome(goal, page("+91 61732 69797", ""), page("+91 61732 69797", "Profile updated.")).state).toBe("UNCLEAR");
++    expect(A.verifyOutcome(goal, page("+91 90000 11111", ""), page("+91 90000 11111", "Profile updated.")).state).toBe("UNCLEAR");
++  });
++});
+-- 
+2.56.1.windows.2
+

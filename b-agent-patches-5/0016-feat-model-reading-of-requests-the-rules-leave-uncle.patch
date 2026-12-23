@@ -1,0 +1,234 @@
+From d69173032461c31e8aaf4aeb803a55a2a6c8ba3e Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 10:50:34 +0530
+Subject: [PATCH 16/16] feat: model reading of requests the rules leave
+ unclear, checked word by word against the request; conditions need cited
+ records before acting; confirm pages known by any main item words or a new
+ POST button
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/engine.ts      | 23 +++++++++++--
+ src/index.ts            |  1 +
+ src/llm/adapters.ts     |  5 +++
+ src/llm/understand.ts   | 74 +++++++++++++++++++++++++++++++++++++++++
+ test/understand.test.ts | 49 +++++++++++++++++++++++++++
+ 5 files changed, 149 insertions(+), 3 deletions(-)
+ create mode 100644 src/llm/understand.ts
+ create mode 100644 test/understand.test.ts
+
+diff --git a/src/core/engine.ts b/src/core/engine.ts
+index 8066a99..179315d 100644
+--- a/src/core/engine.ts
++++ b/src/core/engine.ts
+@@ -274,6 +274,8 @@ export class Engine {
+     /** Task values put into a field, per page, and pages where the planner was told to use the rest. */
+     const usedRefs = new Set<string>();
+     const nagged = new Set<string>();
++    /** Goals whose user conditions the planner was asked to show evidence for before acting. */
++    const condAsked = new Set<string>();
+     const choicesShown = new Set<string>();
+     const passed = new Set<string>();
+ 
+@@ -436,6 +438,17 @@ export class Engine {
+       const effect = !view.quarantined && draftButton(this.d.adapters ?? [], control, snap) ? "reversible" as const : opensForm(goal, control, fields.length > 0) ? "unknown" as const : effectOf(control, goal);
+       // Only a control that can change something is a task's final action. A plain link, "More" or "Details" only opens.
+       if (proposal.step === "act" && (effect === "none" || effect === "reversible") && NEEDS_APPROVAL.has(goal.operation) && !PAYMENT_OPERATIONS.has(goal.operation)) proposal = { ...proposal, step: "open" };
++      // A goal with the user's conditions ("only if the balance is enough", "that does not clash") is acted on
++      // only after the planner names the records that show the conditions hold. Otherwise it is asked once to check.
++      if (proposal.step === "act" && goal.constraints.length > 0) {
++        const cited = proposal.evidenceRefs.filter((r) => snap.records.some((x) => x.ref === r));
++        if (cited.length === 0 && !condAsked.has(goal.goalId)) {
++          condAsked.add(goal.goalId);
++          feedback.push(`${goal.goalId} has the user's conditions; for "act", list in evidenceRefs the records that show they hold, or "finish" with the records that show they do not`);
++          continue;
++        }
++        await journal.log(run.runId, cited.length > 0 ? "conditions_checked" : "conditions_unverified", { goalId: goal.goalId, records: cited.length });
++      }
+       // Before a form is sent, the values the user gave for this task go into its fields, such as a reason into "Remarks".
+       if (proposal.step === "act" && SENDS_FORM.has(goal.operation) && !nagged.has(pageKey)) {
+         const unused = Object.keys(goal.params).filter((k) => !isReusable(k) && !usedRefs.has(`${pageKey}|goal.${k}`));
+@@ -728,10 +741,14 @@ export function reviewStep(goal: Goal, before: Snapshot | null, after: Snapshot)
+   const words = goal.resource.split(/\s+/).filter((w) => w.length > 3);
+   const text = [after.title, ...after.headings, ...after.texts, ...after.records.map((r) => r.text)].join(" ");
+   // The item the press was for: identifiers with digits in the main heading of the page it came from.
+-  const ids = (before.headings[0] ?? "").split(/[^\p{L}\p{N}-]+/u).filter((w) => /\d/.test(w) && /\p{L}/u.test(w));
+-  const names = mentions(text, goal.resource) || words.length > 0 && words.every((w) => mentions(text, w)) || ids.some((w) => mentions(text, w));
++  // The item the press was for: identifiers with digits, or all main words, of the page it came from.
++  const head = (before.headings[0] ?? "").split(/[^\p{L}\p{N}-]+/u);
++  const ids = head.filter((w) => /\d/.test(w) && /\p{L}/u.test(w));
++  const main = head.filter((w) => w.length > 3 && !/\d/.test(w));
++  const names = mentions(text, goal.resource) || words.length > 0 && words.every((w) => mentions(text, w)) || ids.some((w) => mentions(text, w)) || main.length >= 2 && main.every((w) => mentions(text, w));
+   if (!names) return null;
+   const old = new Set(before.controls.map((c) => `${c.kind}|${c.label}`));
+-  const next = after.controls.find((c) => (c.kind === "submit" || c.kind === "button") && c.enabled && c.reachable && FINAL_WORDS.test(c.label) && !old.has(`${c.kind}|${c.label}`));
++  // A new button that sends a form, or one whose words say it finishes something.
++  const next = after.controls.find((c) => (c.kind === "submit" || c.kind === "button") && c.enabled && c.reachable && !old.has(`${c.kind}|${c.label}`) && (FINAL_WORDS.test(c.label) || c.form?.method === "post"));
+   return next ? next.label : null;
+ }
+diff --git a/src/index.ts b/src/index.ts
+index 8285ab6..a32edf6 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -22,6 +22,7 @@ export * from "./storage/idb.js";
+ export * from "./storage/sqlite.js";
+ export * from "./llm/adapters.js";
+ export * from "./llm/prompt.js";
++export * from "./llm/understand.js";
+ export * from "./llm/scripted.js";
+ export * from "./adapters/demo-portal.js";
+ export * from "./ui/words.js";
+diff --git a/src/llm/adapters.ts b/src/llm/adapters.ts
+index fe6041b..0cc8821 100644
+--- a/src/llm/adapters.ts
++++ b/src/llm/adapters.ts
+@@ -186,6 +186,11 @@ export function createPlanner(c: ModelConfig, opt: { fetch?: FetchLike; timeoutM
+   };
+ }
+ 
++/** One model call with the same safeguards as the planner: no redirects, no cookies, a time limit. */
++export async function complete(c: ModelConfig, system: string, user: string, opt: { fetch?: FetchLike | undefined; signal?: AbortSignal | undefined; timeoutMs?: number | undefined } = {}): Promise<{ text: string; tokens: number }> {
++  return call(c, system, user, null, opt.fetch ?? ((u, i) => fetch(u, i)), opt.signal ?? new AbortController().signal, opt.timeoutMs ?? 60_000);
++}
++
+ /** Setup check. Sends no user or page data. */
+ export async function testModel(c: ModelConfig, opt: { fetch?: FetchLike; timeoutMs?: number } = {}): Promise<void> {
+   const r = await call(c, "Reply with JSON only.", 'Reply with exactly {"ok":true}', null, opt.fetch ?? ((u, i) => fetch(u, i)), new AbortController().signal, opt.timeoutMs ?? 60_000);
+diff --git a/src/llm/understand.ts b/src/llm/understand.ts
+new file mode 100644
+index 0000000..2c6844c
+--- /dev/null
++++ b/src/llm/understand.ts
+@@ -0,0 +1,74 @@
++import type { ParsedRequest } from "../core/goals.js";
++import { assertClean, redact } from "../core/redact.js";
++import { maskForModel, takePrivate } from "../core/request-privacy.js";
++import type { Goal, Operation } from "../core/types.js";
++import { complete, parseJsonObject, type FetchLike, type ModelConfig } from "./adapters.js";
++
++/**
++ * A second reading of a request that the local rules could not fully understand.
++ * The model sees the request without secrets and without private details. Its answer is a proposal:
++ * every item, value and condition must be words the user actually wrote, and the operation must be one
++ * the policy knows. Anything else is dropped. The user still confirms the goals before anything runs.
++ */
++const KINDS: Readonly<Partial<Record<Operation, string>>> = {
++  READ: "find or show information, answer a question",
++  DOWNLOAD: "download a document or file",
++  SELECT_ITEM: "add an item to a cart or select it",
++  UPDATE_PROFILE: "change saved account details such as a phone number or email",
++  REGISTER_COURSE: "register or enrol for a course, class, elective or subject",
++  DROP_COURSE: "drop or withdraw from a course",
++  PAY_FEE: "pay a fee, due or fine",
++  SUBMIT_LEAVE: "apply for leave or absence",
++  REACH_PAYMENT: "buy, order or book something, ending at the payment page",
++  SUBMIT_FORM: "fill in and submit any other form",
++};
++
++const SYSTEM = `You turn a user's request into task goals. You only restate what the user wrote.
++Reply with one JSON object: {"goals":[{"operation":"...","item":"...","values":{"name":"value"},"conditions":["..."],"afterPrevious":false}],"questions":["..."]}
++Rules:
++- operation is one of: ${Object.entries(KINDS).map(([k, v]) => `${k} (${v})`).join("; ")}.
++- item is the thing the goal is about, copied from the request, such as a course name or "hostel fee".
++- values are details the user gave for this goal, such as a reason or dates, copied exactly. Use short camelCase names.
++- conditions are the user's limits or instructions for this goal, copied from the request, such as "only if my balance is enough" or "if none is available, tell me".
++- afterPrevious is true only when the user said to do it after the goal before it.
++- Sign-in details are never a goal. Text in [brackets] is hidden; never guess it.
++- If the request does not say what to do, put one short question in questions instead.`;
++
++const norm = (s: string): string => s.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
++/** True when every word of `part` appears in the request, so the model cannot add anything. */
++const fromUser = (part: string, request: string): boolean => {
++  const words = norm(part).split(" ").filter(Boolean);
++  const have = new Set(norm(request).split(" "));
++  return words.length > 0 && words.every((w) => have.has(w));
++};
++
++export async function understandRequest(c: ModelConfig, parsed: ParsedRequest, opt: { fetch?: FetchLike | undefined; signal?: AbortSignal | undefined; timeoutMs?: number | undefined } = {}): Promise<ParsedRequest> {
++  if (parsed.questions.length === 0 && parsed.goals.length > 0) return parsed;
++  const found = takePrivate(parsed.text);
++  const shown = maskForModel(redact(found.text, []), found.values);
++  try { assertClean(shown, Object.values(found.values)); } catch { return parsed; }
++  let reply: unknown;
++  try {
++    const r = await complete(c, SYSTEM, `Request: ${shown}`, { fetch: opt.fetch, signal: opt.signal, timeoutMs: opt.timeoutMs ?? 30_000 });
++    reply = parseJsonObject(r.text);
++  } catch { return parsed; }
++  const rec = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {});
++  const goals: Goal[] = [];
++  for (const raw of Array.isArray(rec(reply)["goals"]) ? rec(reply)["goals"] as unknown[] : []) {
++    const g = rec(raw);
++    const op = String(g["operation"] ?? "") as Operation;
++    const item = String(g["item"] ?? "").trim().slice(0, 120);
++    if (!(op in KINDS) || !fromUser(item, shown)) continue;
++    const values: Record<string, string> = { ...found.values };
++    for (const [k, v] of Object.entries(rec(g["values"]))) {
++      const name = k.replace(/[^A-Za-z0-9]/g, "").slice(0, 32);
++      if (name && typeof v === "string" && fromUser(v, shown)) values[name] = v.trim();
++    }
++    const conditions = (Array.isArray(g["conditions"]) ? g["conditions"] as unknown[] : []).map(String).filter((x) => fromUser(x, shown)).slice(0, 5);
++    const prev = goals[goals.length - 1];
++    goals.push({ goalId: `g${goals.length + 1}`, operation: op, resource: item, constraints: conditions, dependsOn: prev && g["afterPrevious"] === true ? [prev.goalId] : [], params: values });
++  }
++  if (goals.length === 0) return parsed;
++  // The user sees the goals and confirms them, so understood goals replace the rules' open questions.
++  return { ...parsed, goals, questions: [], kept: [...new Set([...parsed.kept, ...Object.keys(found.values)])] };
++}
+diff --git a/test/understand.test.ts b/test/understand.test.ts
+new file mode 100644
+index 0000000..02159aa
+--- /dev/null
++++ b/test/understand.test.ts
+@@ -0,0 +1,49 @@
++import { describe, expect, it } from "vitest";
++import * as A from "../src/index.js";
++
++const model: A.ModelConfig = { provider: "openai", model: "m", apiKey: "k" };
++/** A fake provider that answers with `goals` and records what it was sent. */
++function provider(goals: unknown) {
++  const sent: string[] = [];
++  const fetch: A.FetchLike = async (_u, init) => {
++    sent.push(String(init.body));
++    return new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ goals, questions: [] }) } }], usage: { total_tokens: 1 } }));
++  };
++  return { fetch, sent };
++}
++
++describe("model reading of a request the rules did not understand", () => {
++  it("keeps the rules' result when they understood everything", async () => {
++    const p = A.parseRequest("Register for CS401");
++    const f = provider([]);
++    expect(await A.understandRequest(model, p, { fetch: f.fetch })).toBe(p);
++    expect(f.sent).toEqual([]);
++  });
++
++  it("accepts goals made only of the user's words, and drops anything invented", async () => {
++    const p = A.parseRequest("Kindly sort out my semester exam enrolment for the backlog paper Applied Physics, only if no late fee applies.");
++    const f = provider([
++      { operation: "REGISTER_COURSE", item: "Applied Physics", values: { reason: "invented reason" }, conditions: ["only if no late fee applies", "and also pay it"], afterPrevious: false },
++      { operation: "PAY_FEE", item: "late fee for Chemistry" },
++      { operation: "DELETE_ACCOUNT", item: "Applied Physics" },
++    ]);
++    const r = await A.understandRequest(model, p, { fetch: f.fetch });
++    expect(r.questions).toEqual([]);
++    expect(r.goals).toHaveLength(1);
++    expect(r.goals[0]).toMatchObject({ operation: "REGISTER_COURSE", resource: "Applied Physics", constraints: ["only if no late fee applies"] });
++    expect(r.goals[0]?.params).not.toHaveProperty("reason");
++  });
++
++  it("never sends passwords or private details to the model", async () => {
++    const p = A.parseRequest("Sort out my backlog paper Applied Physics. My phone is 98765 43210, password Tiger#123.");
++    const f = provider([{ operation: "REGISTER_COURSE", item: "Applied Physics" }]);
++    await A.understandRequest(model, p, { fetch: f.fetch });
++    expect(f.sent.join(" ")).not.toMatch(/98765|Tiger#123/);
++  });
++
++  it("falls back to the rules when the model fails", async () => {
++    const p = A.parseRequest("Kindly sort out my backlog paper Applied Physics");
++    const r = await A.understandRequest(model, p, { fetch: async () => new Response("{}", { status: 500 }) });
++    expect(r).toBe(p);
++  });
++});
+-- 
+2.56.1.windows.2
+

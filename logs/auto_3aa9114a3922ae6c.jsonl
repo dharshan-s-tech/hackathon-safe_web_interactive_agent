@@ -1,0 +1,3 @@
+{"t": "2026-12-23T03:00:05+05:30", "step": 1, "action": "start_autonomous", "start_url": "http://10.10.124.205:8000/r/3aa9114a3922ae6c/", "allow_write": true}
+{"t": "2026-12-23T03:00:05+05:30", "step": 2, "action": "fill", "target": "login_credentials", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-23T03:00:06+05:30", "step": 3, "action": "plan", "proposed_action": "NAVIGATE", "target": "/login", "summary": "Navigate to login page"}

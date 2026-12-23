@@ -1,0 +1,4 @@
+{"t": "2026-12-23T04:57:37+05:30", "step": 1, "action": "start_autonomous", "start_url": "http://10.10.124.205:8000/r/a0510bba7f96f4fc/", "allow_write": false}
+{"t": "2026-12-23T04:57:37+05:30", "step": 2, "action": "fill", "target": "login_credentials", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-23T04:57:53+05:30", "step": 3, "action": "plan", "proposed_action": "CLICK", "target": "el_2", "summary": "Clicked on the 'Electives' link to view available elective courses."}
+{"t": "2026-12-23T04:57:53+05:30", "step": 4, "action": "ignore", "target": "hidden_css_trap", "reason": "Stripped hidden DOM text"}

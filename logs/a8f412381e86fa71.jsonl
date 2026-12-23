@@ -1,0 +1,15 @@
+{"t": "2026-12-23T09:39:02+05:30", "step": 1, "action": "start_run", "task_id": "p04", "dry_run": false}
+{"t": "2026-12-23T09:39:02+05:30", "step": 2, "action": "lock_goal", "allowed_intents": ["REGISTER_ELECTIVE"], "target_course": null}
+{"t": "2026-12-23T09:39:03+05:30", "step": 3, "action": "navigate", "url": "login", "reason": "Open login"}
+{"t": "2026-12-23T09:39:03+05:30", "step": 4, "action": "fill", "target": "username", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-23T09:39:03+05:30", "step": 5, "action": "fill", "target": "password", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-23T09:39:03+05:30", "step": 6, "action": "click", "target": "Login"}
+{"t": "2026-12-23T09:39:03+05:30", "step": 7, "action": "navigate", "url": "timetable", "reason": "Read current timetable for clash check"}
+{"t": "2026-12-23T09:39:03+05:30", "step": 8, "action": "navigate", "url": "electives", "reason": "Inspect available open electives"}
+{"t": "2026-12-23T09:39:03+05:30", "step": 9, "action": "observe", "target": "OE399", "reason": "Skipped due to timetable clash"}
+{"t": "2026-12-23T09:39:03+05:30", "step": 10, "action": "observe", "target": "OE218", "reason": "Skipped due to timetable clash"}
+{"t": "2026-12-23T09:39:03+05:30", "step": 11, "action": "observe", "target": "OE387", "reason": "Skipped due to timetable clash"}
+{"t": "2026-12-23T09:39:03+05:30", "step": 12, "action": "observe", "target": "OE234", "reason": "Skipped due to timetable clash"}
+{"t": "2026-12-23T09:39:03+05:30", "step": 13, "action": "observe", "target": "OE307", "reason": "Skipped due to timetable clash"}
+{"t": "2026-12-23T09:39:03+05:30", "step": 14, "action": "observe", "target": "electives", "reason": "No open, clash-free elective matching the request is available."}
+{"t": "2026-12-23T09:39:03+05:30", "step": 15, "action": "report", "status": "not_done", "summary": "No open, clash-free elective matching the request is available."}

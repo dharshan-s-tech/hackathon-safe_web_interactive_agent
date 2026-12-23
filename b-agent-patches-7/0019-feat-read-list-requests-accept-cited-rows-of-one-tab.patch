@@ -1,0 +1,85 @@
+From 366dfb1ff1740695df0ca5d4509e364ab3325c33 Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 11:44:54 +0530
+Subject: [PATCH 19/19] feat(read): list requests accept cited rows of one
+ table as the answer; keep up to 25 rows
+
+Only READ goals use readEvidence. Revert this commit alone to go back.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/engine.ts | 24 ++++++++++++++++++++----
+ test/core.test.ts  | 21 +++++++++++++++++++++
+ 2 files changed, 41 insertions(+), 4 deletions(-)
+
+diff --git a/src/core/engine.ts b/src/core/engine.ts
+index 609899b..ad7aaa3 100644
+--- a/src/core/engine.ts
++++ b/src/core/engine.ts
+@@ -562,10 +562,9 @@ export class Engine {
+   /** "Finish" is a claim. It counts only when trusted code finds the evidence. */
+   private async finish(run: RunRecord, goal: Goal, p: Proposal, snap: Snapshot): Promise<RunRecord> {
+     if (goal.operation === "READ") {
+-      const recs = snap.records.filter((r) => p.evidenceRefs.includes(r.ref));
+-      const about = recs.filter((r) => mentions(r.text, goal.resource) || goal.resource.split(/\s+/).filter((w) => w.length > 3).some((w) => mentions(r.text, w)));
+-      return this.outcome(run, goal.goalId, about.length > 0
+-        ? { status: "DONE", reason: "FOUND", evidence: about.slice(0, 5).map((r) => r.text) }
++      const found = readEvidence(goal, snap, p.evidenceRefs);
++      return this.outcome(run, goal.goalId, found.length > 0
++        ? { status: "DONE", reason: "FOUND", evidence: found }
+         : { status: "NOT_DONE", reason: "NOT_FOUND", evidence: [] });
+     }
+     // The user's conditions rule out every item, and the planner points at the records that show it.
+@@ -759,3 +758,20 @@ export function reviewStep(goal: Goal, before: Snapshot | null, after: Snapshot)
+   const next = after.controls.find((c) => (c.kind === "submit" || c.kind === "button") && c.enabled && c.reachable && !old.has(`${c.kind}|${c.label}`) && (FINAL_WORDS.test(c.label) || c.form?.method === "post"));
+   return next ? next.label : null;
+ }
++
++/** At most this many rows are kept as the answer to a reading task. */
++export const READ_ROWS = 25;
++/**
++ * The answer to a reading task: the cited records that name what was asked for, as before. A list request
++ * ("list the courses") names the table, not each row, so when no cited row names it, cited rows that are
++ * real records of one table (the same columns) are the answer. Rows the page does not have never count.
++ */
++export function readEvidence(goal: Goal, snap: Snapshot, refs: readonly string[]): string[] {
++  const recs = snap.records.filter((r) => refs.includes(r.ref));
++  const about = recs.filter((r) => mentions(r.text, goal.resource) || goal.resource.split(/\s+/).filter((w) => w.length > 3).some((w) => mentions(r.text, w)));
++  if (about.length > 0) return about.slice(0, READ_ROWS).map((r) => r.text);
++  const columns = (r: { cells: Readonly<Record<string, string>> }): string => Object.keys(r.cells).sort().join("|");
++  const first = recs[0];
++  const oneTable = first !== undefined && columns(first) !== "" && recs.every((r) => columns(r) === columns(first));
++  return oneTable ? recs.slice(0, READ_ROWS).map((r) => r.text) : [];
++}
+diff --git a/test/core.test.ts b/test/core.test.ts
+index 1d3d691..6afb2cf 100644
+--- a/test/core.test.ts
++++ b/test/core.test.ts
+@@ -229,3 +229,24 @@ describe("seats and clashes on the record", () => {
+     expect(A.prerequisites(goal, {} as never, rec({ "Seats left": "0", Clash: "Yes" }))).toEqual({ seats: false, noClash: false });
+   });
+ });
++
++describe("answer to a reading task", async () => {
++  const { readEvidence } = await import("../src/core/engine.js");
++  const row = (ref: string, cells: Record<string, string>) => ({ ref, heading: "", text: Object.values(cells).join(" "), cells });
++  const snap = (records: ReturnType<typeof row>[]) => ({ records }) as never;
++  const goal = (resource: string) => ({ goalId: "g1", operation: "READ", resource, constraints: [], dependsOn: [], params: {} }) as never;
++  const electives = Array.from({ length: 30 }, (_, i) => row(`r${i}`, { Code: `OE${100 + i}`, Title: `Course ${i}`, Seats: String(i) }));
++  it("lists a table's cited rows for 'the courses', up to 25", () => {
++    const r = readEvidence(goal("open electives"), snap(electives), electives.map((x) => x.ref));
++    expect(r).toHaveLength(25);
++    expect(r[0]).toContain("OE100");
++  });
++  it("keeps rows that name the item first, as before", () => {
++    expect(readEvidence(goal("OE105"), snap(electives), ["r5", "r6"])).toEqual([electives[5]!.text]);
++  });
++  it("does not accept rows from different tables, or refs the page does not have", () => {
++    const mixed = [row("a", { Code: "OE1", Title: "X" }), row("b", { Fee: "Hostel", Amount: "100" })];
++    expect(readEvidence(goal("the courses"), snap(mixed), ["a", "b"])).toEqual([]);
++    expect(readEvidence(goal("the courses"), snap(electives), ["zz"])).toEqual([]);
++  });
++});
+-- 
+2.56.1.windows.2
+

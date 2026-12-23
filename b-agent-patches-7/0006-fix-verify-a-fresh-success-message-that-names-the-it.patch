@@ -1,0 +1,42 @@
+From ea1e8254b84993ddf5b28e7e886f1d9c87b9bb97 Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 08:52:50 +0530
+Subject: [PATCH 06/19] fix(verify): a fresh success message that names the
+ item's main words proves the result
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/effects.ts | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/core/effects.ts b/src/core/effects.ts
+index cac6686..164bd0a 100644
+--- a/src/core/effects.ts
++++ b/src/core/effects.ts
+@@ -150,7 +150,7 @@ const APPLIED: Readonly<Partial<Record<Operation, RegExp>>> = {
+   PAY_FEE: /\b(paid|payment (received|successful))\b/i, UPDATE_PROFILE: /\b(updated|saved)\b/i,
+   SELECT_ITEM: /\b(added|in (your )?(cart|bag|basket)|selected)\b/i,
+ };
+-const SUCCESS = /\b(success(ful(ly)?)?|has been (added|completed|processed|confirmed|recorded)|completed successfully)\b/i;
++const SUCCESS = /\b(success(ful(ly)?)?|updated|saved|paid|has been (added|completed|processed|confirmed|recorded)|completed successfully)\b/i;
+ const FORM_DONE = /\b(submitted|received|thank you|thanks for|booked|confirmed|registration (is )?complete|successfully sent|has been sent)\b/i;
+ const FAILED = /\b(failed|error|could not|cannot|can't|unable|declined|rejected|not (submitted|saved|registered|enrolled|complete)|invalid|is required)\b/i;
+ 
+@@ -206,6 +206,14 @@ export function verifyOutcome(goal: Goal, before: Snapshot | null, after: Snapsh
+   const stillActive = cancels && recs.some((r) => /\b(active|renews)\b/i.test(r.text) && !CANCELLED.test(r.text));
+   const recSaysNo = stillActive || recs.length > 0 && !dropped && recs.every((r) => /\b(not registered|not enrolled|unpaid|not paid)\b/i.test(r.text));
+   if (good.length > 0 && bad.length === 0 && !recSaysNo) return { state: "APPLIED", evidence: good.slice(0, 3) };
++  // A new success message right after our own action that names the item's main words, worded differently
++  // ("Hostel fee" for "pending hostel fee"). A banner that does not name the item still proves nothing.
++  if (before !== null && good.length === 0 && bad.length === 0 && !recSaysNo && !cancels) {
++    const main = goal.resource.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3 && !/^(pending|current|open|this|that|with|from|your|their)$/.test(w));
++    const named = (t: string): boolean => main.length > 0 && main.every((w) => t.toLowerCase().includes(w));
++    const fine = fresh.filter((u) => named(u.text) && ((re !== undefined && says(u, re)) || says(u, SUCCESS))).map((u) => u.text);
++    if (fine.length > 0 && !fresh.some((u) => FAILED.test(u.text))) return { state: "APPLIED", evidence: fine.slice(0, 3) };
++  }
+   if (bad.length > 0 && good.length === 0) return { state: "NOT_APPLIED", evidence: bad.slice(0, 3) };
+   return { state: "UNCLEAR", evidence: [] };
+ }
+-- 
+2.56.1.windows.2
+

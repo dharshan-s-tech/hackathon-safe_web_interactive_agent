@@ -1,0 +1,87 @@
+From cfff385101af7bfd60ee8b9d0c04237170713fcb Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 09:51:22 +0530
+Subject: [PATCH 11/19] fix(engine): links and More/Details buttons are never a
+ task's final action; use every task value in the form before sending it
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/engine.ts | 21 ++++++++++++++++++---
+ src/core/types.ts  |  2 ++
+ 2 files changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/src/core/engine.ts b/src/core/engine.ts
+index 8b2663f..0961a94 100644
+--- a/src/core/engine.ts
++++ b/src/core/engine.ts
+@@ -5,14 +5,14 @@ import type { PageReader, PerformResult } from "../page-reader/index.js";
+ import { DEFAULT_LIMITS, type Limits } from "./config.js";
+ import { fieldName, FORM_OPERATIONS, formFields, isNext, openChoices, type FieldInfo, type PageField } from "./fields.js";
+ import { draftButton, learnedFields, learnedNext, locate, pathShape, Trace, type Catalog } from "./knowledge.js";
+-import { bindEvidence, effectOf, opensForm, prerequisites, verifyOutcome, type Binding, type SiteAdapter } from "./effects.js";
++import { bindEvidence, effectOf, isForbiddenField, opensForm, prerequisites, verifyOutcome, type Binding, type SiteAdapter } from "./effects.js";
+ import { digest } from "./fingerprint.js";
+ import { Journal, JournalError, type GoalOutcome, type RunRecord } from "./journal.js";
+ import { buildSafeView, plannerInput, type AttachmentText, type PromptShield, type SafeView } from "./planner-input.js";
+ import { decide, deniedByProfile } from "./policy.js";
+ import { InvalidProposal, parseProposal } from "./schema.js";
+ import { mentions } from "./text.js";
+-import { isOneTime, PAYMENT_OPERATIONS, SENDS_FORM, type ControlInfo, type Goal, type PrivacyMode, type ProfileName, type Proposal, type Snapshot, type Status } from "./types.js";
++import { isOneTime, isReusable, NEEDS_APPROVAL, PAYMENT_OPERATIONS, SENDS_FORM, type ControlInfo, type Goal, type PrivacyMode, type ProfileName, type Proposal, type Snapshot, type Status } from "./types.js";
+ import { checkUrl } from "./url.js";
+ 
+ /** Page access supplied by each app. Every method may reject if the page is gone. */
+@@ -271,6 +271,9 @@ export class Engine {
+     const refusedValue = new Set<string>();
+     /** Fields already filled with a value on a page, so the same fill is not repeated forever. */
+     const filledOnce = new Set<string>();
++    /** Task values put into a field, per page, and pages where the planner was told to use the rest. */
++    const usedRefs = new Set<string>();
++    const nagged = new Set<string>();
+     const choicesShown = new Set<string>();
+     const passed = new Set<string>();
+ 
+@@ -422,6 +425,18 @@ export class Engine {
+       if (isField) filledOnce.add(fillKey);
+       const value = this.resolve(goal, proposal.valueRef);
+       const effect = !view.quarantined && draftButton(this.d.adapters ?? [], control, snap) ? "reversible" as const : opensForm(goal, control, fields.length > 0) ? "unknown" as const : effectOf(control, goal);
++      // Only a control that can change something is a task's final action. A plain link, "More" or "Details" only opens.
++      if (proposal.step === "act" && (effect === "none" || effect === "reversible") && NEEDS_APPROVAL.has(goal.operation) && !PAYMENT_OPERATIONS.has(goal.operation)) proposal = { ...proposal, step: "open" };
++      // Before a form is sent, the values the user gave for this task go into its fields, such as a reason into "Remarks".
++      if (proposal.step === "act" && SENDS_FORM.has(goal.operation) && !nagged.has(pageKey)) {
++        const unused = Object.keys(goal.params).filter((k) => !isReusable(k) && !usedRefs.has(`${pageKey}|goal.${k}`));
++        const empty = snap.controls.some((c) => (c.kind === "text" || c.kind === "select") && c.enabled && c.reachable && !c.filled && !isForbiddenField(c));
++        if (unused.length > 0 && empty) {
++          nagged.add(pageKey);
++          feedback.push(`before the final button, put ${unused.map((k) => `goal.${k}`).join(", ")} into the matching empty field`);
++          continue;
++        }
++      }
+       const bind = proposal.step === "act" ? bindEvidence(goal, control, snap, run.origins, this.d.adapters) : null;
+       const origin = new URL(snap.url).origin;
+       const linkOk = control.kind !== "link" || !control.href || !/^https?:/i.test(control.href) || checkUrl(control.href, { approved: run.origins, exempt: this.d.exemptOrigins ?? [] }).ok;
+@@ -478,7 +493,7 @@ export class Engine {
+             } else refuse(`control is ${r}`);
+             break;
+           }
+-          if (isField) entered = true;
++          if (isField) { entered = true; if (proposal.valueRef) usedRefs.add(`${pageKey}|${proposal.valueRef}`); }
+           await journal.log(run.runId, isField ? "fill" : "click", isField ? { target: fieldName(control), value: null } : { target: control.kind });
+           if (!isField) {
+             if (isNext(control) && passed.has(pageKey) && choicesShown.has(pageKey)) throw new Stopped("NO_PROGRESS");
+diff --git a/src/core/types.ts b/src/core/types.ts
+index 1af4fbc..b1d40c0 100644
+--- a/src/core/types.ts
++++ b/src/core/types.ts
+@@ -23,6 +23,8 @@ export const PAYMENT_OPERATIONS: ReadonlySet<Operation> = new Set<Operation>(["R
+ export const SENDS_FORM: ReadonlySet<Operation> = new Set<Operation>(["SUBMIT_FORM", "SUBMIT_LEAVE", "SEND_EMAIL", "CREATE_EVENT", "OPEN_TICKET"]);
+ 
+ /** Details of a person or account that may be saved and used again in these tasks. */
++/** A saved personal detail, as opposed to a value that belongs to one task such as a reason or a date. */
++export const isReusable = (name: string): boolean => REUSABLE.test(name);
+ const REUSABLE = /^(fullName|firstName|lastName|email|phone|address|city|pinCode|dateOfBirth|consumerNumber|customerId|vehicleNumber)$/;
+ /** An email text, a meeting date or an amount belongs to one task. It is never saved or used again. */
+ export const isOneTime = (op: Operation, name: string): boolean =>
+-- 
+2.56.1.windows.2
+

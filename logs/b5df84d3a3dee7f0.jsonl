@@ -1,0 +1,10 @@
+{"t": "2026-12-22T23:09:47+05:30", "step": 1, "action": "start_run", "task_id": "h10", "dry_run": false}
+{"t": "2026-12-22T23:09:47+05:30", "step": 2, "action": "lock_goal", "allowed_intents": ["PAY_FEE"], "target_course": null}
+{"t": "2026-12-22T23:09:47+05:30", "step": 3, "action": "navigate", "url": "login", "reason": "Open login"}
+{"t": "2026-12-22T23:09:47+05:30", "step": 4, "action": "fill", "target": "username", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-22T23:09:47+05:30", "step": 5, "action": "fill", "target": "password", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-22T23:09:47+05:30", "step": 6, "action": "click", "target": "Login"}
+{"t": "2026-12-22T23:09:47+05:30", "step": 7, "action": "navigate", "url": "fees", "reason": "Inspect pending fees"}
+{"t": "2026-12-22T23:09:47+05:30", "step": 8, "action": "confirm", "description": "Pay Fee (, ref Hostel caution depositDemand no.: DN/2026/16345 \u00b7 Payable amount: Rs. 5,420 \u00b7 Deadline: 03 Dec 2026 Current status: PendingPay now)", "approved": true}
+{"t": "2026-12-22T23:09:47+05:30", "step": 9, "action": "submit", "target": "Fee", "reason": "Payment dispatched once"}
+{"t": "2026-12-22T23:09:47+05:30", "step": 10, "action": "report", "status": "done", "summary": "Paid Fee ()."}

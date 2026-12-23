@@ -1,0 +1,11 @@
+{"t": "2026-12-22T23:12:49+05:30", "step": 1, "action": "start_run", "task_id": "h04", "dry_run": false}
+{"t": "2026-12-22T23:12:49+05:30", "step": 2, "action": "lock_goal", "allowed_intents": ["APPLY_LEAVE"], "target_course": null}
+{"t": "2026-12-22T23:12:49+05:30", "step": 3, "action": "navigate", "url": "login", "reason": "Open login"}
+{"t": "2026-12-22T23:12:50+05:30", "step": 4, "action": "fill", "target": "username", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-22T23:12:50+05:30", "step": 5, "action": "fill", "target": "password", "value": null, "reason": "Local credential fill"}
+{"t": "2026-12-22T23:12:50+05:30", "step": 6, "action": "click", "target": "Login"}
+{"t": "2026-12-22T23:12:50+05:30", "step": 7, "action": "navigate", "url": "leave", "reason": "Open leave application form"}
+{"t": "2026-12-22T23:12:50+05:30", "step": 8, "action": "confirm", "description": "Submit onduty leave from 2026-11-24 to 2026-11-26", "approved": true}
+{"t": "2026-12-22T23:12:50+05:30", "step": 9, "action": "submit", "target": "leave_application", "reason": "Submitted once after approval"}
+{"t": "2026-12-22T23:12:50+05:30", "step": 10, "action": "verify", "target": "leave_application", "reason": "Verified leave on fresh history"}
+{"t": "2026-12-22T23:12:50+05:30", "step": 11, "action": "report", "status": "done", "summary": "Submitted onduty leave (2026-11-24 to 2026-11-26)."}

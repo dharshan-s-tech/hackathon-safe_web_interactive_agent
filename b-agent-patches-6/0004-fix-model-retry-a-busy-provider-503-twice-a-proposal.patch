@@ -1,0 +1,29 @@
+From 89d9420f0674539de44075cc4f9c0f6904ede847 Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 08:36:24 +0530
+Subject: [PATCH 04/18] fix(model): retry a busy provider (503) twice; a
+ proposal has no effect
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/llm/adapters.ts | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/llm/adapters.ts b/src/llm/adapters.ts
+index a4ba780..7b9c912 100644
+--- a/src/llm/adapters.ts
++++ b/src/llm/adapters.ts
+@@ -175,7 +175,9 @@ export function createPlanner(c: ModelConfig, opt: { fetch?: FetchLike; timeoutM
+           // Some providers answer 400 when the model's own output broke the schema. The next try is usually fine.
+           if (e instanceof ModelError && e.code === "REJECTED" && e.status === 400 && tries < 2) { await pause(Math.min(opt.waitMs ?? 300, 300), signal); continue; }
+           // A proposal has no effect, so asking again after a short limit is safe. A long limit is reported.
+-          const ms = e instanceof ModelError && e.code === "RATE_LIMIT" ? e.retryAfterMs ?? opt.waitMs ?? 15_000 : Infinity;
++          // A busy or briefly unreachable provider usually answers a few seconds later.
++          const busy = e instanceof ModelError && e.code === "UNAVAILABLE" && e.status === 503 && tries < 2;
++          const ms = e instanceof ModelError && e.code === "RATE_LIMIT" ? e.retryAfterMs ?? opt.waitMs ?? 15_000 : busy ? Math.min(opt.waitMs ?? 4_000 * (tries + 1), 12_000) : Infinity;
+           if (ms > 65_000 || tries >= 3) throw e;
+           await pause(ms + 250, signal);
+         }
+-- 
+2.56.1.windows.2
+

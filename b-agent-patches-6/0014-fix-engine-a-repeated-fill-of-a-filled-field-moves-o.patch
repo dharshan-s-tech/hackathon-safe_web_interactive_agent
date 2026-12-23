@@ -1,0 +1,57 @@
+From c7ca50f94f6a9825100b21dd60fe6f775043f1d1 Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 10:31:59 +0530
+Subject: [PATCH 14/18] fix(engine): a repeated fill of a filled field moves on
+ to that form's own button, through normal policy
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/engine.ts | 23 +++++++++++++++--------
+ 1 file changed, 15 insertions(+), 8 deletions(-)
+
+diff --git a/src/core/engine.ts b/src/core/engine.ts
+index 14a5154..8066a99 100644
+--- a/src/core/engine.ts
++++ b/src/core/engine.ts
+@@ -405,7 +405,7 @@ export class Engine {
+         run = await this.finish(run, goal, proposal, snap);
+         continue;
+       }
+-      const control = snap.controls.find((c) => c.ref === proposal.controlRef) as ControlInfo;
++      let control = snap.controls.find((c) => c.ref === proposal.controlRef) as ControlInfo;
+       // A planner may call "Next" the final action. It is not, so the result must not be judged by it.
+       if (proposal.step === "act" && FORM_OPERATIONS.has(goal.operation) && (isNext(control) || opensForm(goal, control, fields.length > 0))) proposal = { ...proposal, step: "open" };
+       // A filled form is finished with its own button. A link would leave the page and lose the answers.
+@@ -415,15 +415,22 @@ export class Engine {
+         if (feedback.length > 8) throw new Stopped("NO_PROGRESS");
+         continue;
+       }
++      const refill = (control.kind === "text" || control.kind === "select") && control.filled && filledOnce.has(`${new URL(snap.url).pathname}|${control.ref}|${proposal.valueRef ?? ""}`);
++      if (refill) {
++        // The field already holds the value. The next step of a filled form is its own button, which policy still checks.
++        const field = control;
++        const save = snap.controls.find((c) => c.kind === "submit" && c.enabled && c.reachable && c.form !== null && field.form !== null && c.form.action === field.form.action && effectOf(c, goal) !== "forbidden");
++        if (!save) {
++          feedback.push(`${control.ref} is already filled; fill another empty field or press the form's button`);
++          if (feedback.length > 8) throw new Stopped("NO_PROGRESS");
++          continue;
++        }
++        await journal.log(run.runId, "redirect", { from: "fill", to: "form_button" });
++        proposal = { ...proposal, step: "act", controlRef: save.ref, valueRef: null, evidenceRefs: [] };
++        control = save;
++      }
+       const isField = control.kind === "text" || control.kind === "select";
+       const fillKey = `${new URL(snap.url).pathname}|${control.ref}|${proposal.valueRef ?? ""}`;
+-      if (isField && control.filled && filledOnce.has(fillKey)) {
+-        // Name the form's own button by its ref only, so page text cannot steer the planner.
+-        const save = snap.controls.find((c) => c.kind === "submit" && c.enabled && c.reachable && c.form !== null && control.form !== null && c.form.action === control.form.action && effectOf(c, goal) !== "forbidden");
+-        feedback.push(`${control.ref} is already filled; ${save ? `use step "act" on ${save.ref} next` : "fill another empty field or press the form's button"}`);
+-        if (feedback.length > 8) throw new Stopped("NO_PROGRESS");
+-        continue;
+-      }
+       if (isField) filledOnce.add(fillKey);
+       const value = this.resolve(goal, proposal.valueRef);
+       const effect = !view.quarantined && draftButton(this.d.adapters ?? [], control, snap) ? "reversible" as const : opensForm(goal, control, fields.length > 0) ? "unknown" as const : effectOf(control, goal);
+-- 
+2.56.1.windows.2
+

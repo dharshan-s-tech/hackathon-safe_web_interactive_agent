@@ -1,0 +1,61 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 751 >>
+stream
+BT
+/F1 11 Tf
+14 TL
+50 800 Td
+/F1 14 Tf
+(Kaveri Institute of Engineering and Technology - Hall Ticket) Tj
+T*
+/F1 11 Tf
+T*
+(Name: Nihal Chaudry) Tj
+T*
+(Roll number: 23CS1040) Tj
+T*
+(Programme: B.Tech Computer Science and Engineering, Semester 5) Tj
+T*
+(Examination: End-semester examinations, November-December 2026) Tj
+T*
+() Tj
+T*
+(09 Dec 2026  10:00 AM - 1:00 PM  CS415 Software Engineering  Room C-159) Tj
+T*
+(14 Dec 2026  2:00 PM - 5:00 PM  CS247 Computer Architecture  Room C-168) Tj
+T*
+(16 Dec 2026  2:00 PM - 5:00 PM  CS466 Theory of Computation  Room B-172) Tj
+T*
+(16 Dec 2026  10:00 AM - 1:00 PM  CS206 Database Management Systems  Room A-104) Tj
+T*
+(09 Dec 2026  2:00 PM - 5:00 PM  CS453 Cryptography and Network Security  Room A-261) Tj
+T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001043 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1113
+%%EOF

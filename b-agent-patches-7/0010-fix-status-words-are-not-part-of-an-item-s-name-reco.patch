@@ -1,0 +1,50 @@
+From 0e373017130f08e1591e72d6d85bd5f809329a7f Mon Sep 17 00:00:00 2001
+From: Dharshan <dharshan.suresh@iitmpravartak.net>
+Date: Wed, 23 Dec 2026 09:41:36 +0530
+Subject: [PATCH 10/19] fix: status words are not part of an item's name;
+ recorded/logged count as a sent form
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/effects.ts | 2 +-
+ src/core/goals.ts   | 4 +++-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/src/core/effects.ts b/src/core/effects.ts
+index e9493db..9c0ddc8 100644
+--- a/src/core/effects.ts
++++ b/src/core/effects.ts
+@@ -151,7 +151,7 @@ const APPLIED: Readonly<Partial<Record<Operation, RegExp>>> = {
+   SELECT_ITEM: /\b(added|in (your )?(cart|bag|basket)|selected)\b/i,
+ };
+ const SUCCESS = /\b(success(ful(ly)?)?|updated|saved|paid|has been (added|completed|processed|confirmed|recorded)|completed successfully)\b/i;
+-const FORM_DONE = /\b(submitted|received|thank you|thanks for|booked|confirmed|registration (is )?complete|successfully sent|has been sent)\b/i;
++const FORM_DONE = /\b(submitted|received|recorded|logged|lodged|thank you|thanks for|booked|confirmed|registration (is )?complete|successfully (sent|submitted|saved|recorded)|has been (sent|submitted|recorded|logged|saved))\b/i;
+ const FAILED = /\b(failed|error|could not|cannot|can't|unable|declined|rejected|not (submitted|saved|registered|enrolled|complete)|invalid|is required|are required|required field|missing|please (give|enter|provide|select|choose|fill|specify|add|correct))\b/i;
+ 
+ /** Results of the tasks that use other words than an ordinary form. */
+diff --git a/src/core/goals.ts b/src/core/goals.ts
+index e8865e2..b240f40 100644
+--- a/src/core/goals.ts
++++ b/src/core/goals.ts
+@@ -31,6 +31,8 @@ const OPS: readonly (readonly [Operation, RegExp])[] = [
+   ["READ", /\b(show|check|read|find|list|what|which|when|how|see|tell|look|compare|search|is|are|get)\b/i],
+ ];
+ const FILLER = /^\W*(please|kindly|can you|could you|i want to|i need to|help me( to)?|me|the|a|an|my|for|to|in|into|of|on|from)\s+/i;
++/** The item's state, not its name: "pending hostel fee" is the "hostel fee". */
++const STATE = /^(pending|outstanding|unpaid|due|overdue|remaining|current|existing)\s+/i;
+ /** Where the user is, not what they want: "on the student portal", "on this website". */
+ const PLACE = /\s*\b(?:on|in|at|via|through|using|from)\s+(?:the|my|our|this|your)\s+(?:[\p{L}-]+\s+){0,2}?(?:portal|site|website|web ?site|app|page|account)\b/giu;
+ /** "that does not clash with my timetable": a condition on the item, kept as a constraint. */
+@@ -52,7 +54,7 @@ function resourceOf(clause: string, op: Operation): string {
+   let s = clause.replace(/^.*?\b(?:register|enrol+|drop|withdraw|pay|clear|settle|need|want|take|submit|apply|download|update|change|edit|draft|write|compose|buy|order|purchase|book|checkout|add|put|fill|complete|show|check|read|find|list|search|tell|see|get|look)\b/i, "")
+     .replace(/\b(?:to|in|into) (?:my |the |your )?(?:cart|bag|basket)\b.*/i, "").replace(/\bwith\s+\w+\s*(?:=|:|is)\s.*/i, "").trim();
+   s = s.replace(PLACE, "").replace(RANGE, "").replace(ON_DAY, "").replace(/\s*\([^)]*\)/g, "");
+-  for (let p = ""; p !== s;) { p = s; s = s.replace(FILLER, ""); }
++  for (let p = ""; p !== s;) { p = s; s = s.replace(FILLER, "").replace(STATE, ""); }
+   return s.replace(/(?:[\s,.?!]|\b(?:with|and|for|to|on|at|in|from|of)\b)+$/i, "").trim().slice(0, 120);
+ }
+ 
+-- 
+2.56.1.windows.2
+
